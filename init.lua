@@ -24,6 +24,9 @@ do -- foundation
   vim.o.cursorline = true
   vim.o.scrolloff = 4
   vim.o.confirm = true
+  vim.o.shell = "env NVIM_SHELL_ALIASES=1 zsh"
+  vim.o.shellpipe = "2>&1| tee"
+  vim.o.shellredir = ">%s 2>&1"
 
   vim.opt.foldmethod = "marker"
   vim.opt.foldmarker = "//#region,//#endregion"
@@ -35,6 +38,7 @@ do -- foundation
     extension = {
       fs = "glsl",
       vs = "glsl",
+      ak = "aiken",
     },
   })
 
@@ -147,6 +151,11 @@ do -- tuis
   vim.keymap.set("n", "<leader>gu", function()
     open_tui("lazygit")
   end, { desc = "Open lazygit" })
+
+  vim.keymap.set("n", "<leader>gc", function()
+    local current_file_path = vim.fn.expand("%:p")
+    open_tui({ "lazygit", "--filter", current_file_path })
+  end, { desc = "Open lazygit at current file" })
 end
 
 do -- plugins
@@ -223,6 +232,22 @@ do -- plugins
           set_next_picker_query(base)
           return require("dap.utils").pick_process()
         end,
+      },
+      {
+        name = "Build & launch",
+        type = "lldb",
+        request = "launch",
+        program = function()
+          local out = vim.fn.system("odin build . -debug -o:none -out:main")
+          if vim.v.shell_error ~= 0 then
+            vim.notify(out, vim.log.levels.ERROR)
+            return nil
+          end
+          return vim.fn.getcwd() .. "/main"
+        end,
+        cwd = "${workspaceFolder}",
+        stopOnEntry = false,
+        args = {},
       },
     }
     dap.configurations.go = {
@@ -481,16 +506,10 @@ do -- plugins
           require("mini.pick").builtin.grep_live(nil, { source = { cwd = dir } })
         end
       end, { desc = "Grep live in directory" })
-      local function grep_live_with_query(query)
-        set_next_picker_query(query)
-        require("mini.pick").builtin.grep_live()
-      end
-      vim.keymap.set("n", "<leader><leader>/", function()
-        grep_live_with_query(vim.fn.expand("<cword>"))
-      end, { desc = "Grep live (word under cursor)" })
-      vim.keymap.set("x", "<leader><leader>/", function()
+      vim.keymap.set("x", "<leader>/", function()
         vim.cmd('noautocmd normal! "vy')
-        grep_live_with_query(vim.fn.getreg("v"))
+        set_next_picker_query(vim.fn.getreg("v"))
+        require("mini.pick").builtin.grep_live()
       end, { desc = "Grep live (selection)" })
       vim.keymap.set("n", "<leader>.", function()
         require("mini.pick").builtin.cli({ command = { "rg", "--files", "-g", "**/.*" } })
@@ -500,6 +519,17 @@ do -- plugins
           command = { "rg", "--files", "--hidden", "--no-ignore", "--glob", "!**/.git", "--glob", "!**/node_modules" },
         })
       end, { desc = "Pick all files (no ignore)" })
+      vim.keymap.set("n", "<leader><leader>/", function()
+        vim.env.RIPGREP_CONFIG_PATH = vim.fn.stdpath("config") .. "/ripgrep-no-ignore.conf"
+        vim.api.nvim_create_autocmd("User", {
+          pattern = "MiniPickStop",
+          once = true,
+          callback = function()
+            vim.env.RIPGREP_CONFIG_PATH = nil
+          end,
+        })
+        require("mini.pick").builtin.grep_live()
+      end, { desc = "Grep live (no ignore)" })
       vim.keymap.set("n", "<leader>m", function()
         require("mini.pick").builtin.help()
       end, { desc = "Pick help tags" })
@@ -702,6 +732,14 @@ do -- lsp
     end,
   })
 
+  vim.pack.add({
+    gh("neovim/nvim-lspconfig"),
+    gh("mason-org/mason.nvim"),
+    gh("mason-org/mason-lspconfig.nvim"),
+    gh("WhoIsSethDaniel/mason-tool-installer.nvim"),
+    gh("creativenull/efmls-configs-nvim"),
+  })
+
   local servers = {
     ts_ls = {
       on_init = function(client)
@@ -715,7 +753,27 @@ do -- lsp
         client.server_capabilities.documentRangeFormattingProvider = true
       end,
     },
-    prettier = {},
+    aiken = {},
+    efm = {
+      filetypes = { "javascript", "javascriptreact", "typescript", "typescriptreact", "json", "jsonc", "css", "scss", "html", "markdown", "yaml" },
+      root_dir = function(bufnr, on_dir)
+        local prettier_root = vim.fs.root(bufnr, { ".prettierrc" })
+        if prettier_root then
+          on_dir(prettier_root)
+        end
+      end,
+      settings = {
+        languages = {
+          typescript = {
+            require("efmls-configs.formatters.prettier"),
+          },
+        },
+      },
+      init_options = {
+        documentFormatting = true,
+        documentRangeFormatting = true,
+      },
+    },
     denols = {},
     emmet_language_server = {},
     eslint = {},
@@ -761,13 +819,6 @@ do -- lsp
       },
     },
   }
-
-  vim.pack.add({
-    gh("neovim/nvim-lspconfig"),
-    gh("mason-org/mason.nvim"),
-    gh("mason-org/mason-lspconfig.nvim"),
-    gh("WhoIsSethDaniel/mason-tool-installer.nvim"),
-  })
 
   require("mason").setup()
   require("mason-tool-installer").setup({ ensure_installed = vim.tbl_keys(servers) })
@@ -840,6 +891,19 @@ do -- treesitter
     { src = gh("nvim-treesitter/nvim-treesitter-context") },
   })
 
+  vim.api.nvim_create_autocmd("User", {
+    pattern = "TSUpdate",
+    callback = function()
+      require("nvim-treesitter.parsers").aiken = {
+        install_info = {
+          url = "https://github.com/aiken-lang/tree-sitter-aiken",
+          queries = "queries",
+        },
+      }
+    end,
+  })
+  vim.treesitter.language.register("aiken", { "ak" })
+
   require("treesitter-context").setup({
     max_lines = 5,
     mode = "cursor",
@@ -847,6 +911,7 @@ do -- treesitter
   })
 
   local parsers = {
+    "aiken",
     "nu",
     "templ",
     "javascript",
