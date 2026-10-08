@@ -47,6 +47,12 @@ do -- foundation
   vim.opt.shiftwidth = 4
   vim.opt.expandtab = true
 
+  vim.keymap.set("n", "<leader>P", function()
+    local path = vim.fn.expand("%")
+    vim.fn.setreg("+", path)
+    vim.notify("Copied to system clipboard: " .. path)
+  end, { desc = "Copy current buffer path to system clipboard" })
+
   vim.keymap.set("t", "<C-Space>", "<C-\\><C-n>", { desc = "Exit term mode" })
 
   vim.keymap.set("n", "<leader>tn", "<cmd>tabnew<cr>", { desc = "New tab" })
