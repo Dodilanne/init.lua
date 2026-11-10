@@ -104,11 +104,29 @@ do -- foundation
     virtual_text = true,
   })
 
+  vim.api.nvim_create_autocmd("FileType", {
+    callback = function()
+      vim.opt_local.formatoptions:remove({ "r", "o" })
+    end,
+  })
+
   vim.api.nvim_create_autocmd("TextYankPost", {
     group = vim.api.nvim_create_augroup("dodi-highlight-yank", { clear = true }),
     callback = function()
       vim.hl.on_yank()
     end,
+  })
+
+  local g = vim.api.nvim_create_augroup("EnvNowrap", { clear = true })
+  vim.api.nvim_create_autocmd("BufEnter", {
+    group = g,
+    pattern = ".env*",
+    command = "setlocal nowrap",
+  })
+  vim.api.nvim_create_autocmd("BufLeave", {
+    group = g,
+    pattern = ".env*",
+    command = "setlocal wrap",
   })
 end
 
@@ -376,7 +394,6 @@ do -- plugins
     require("mini.extra").setup()
     require("mini.align").setup()
     require("mini.operators").setup()
-    require("mini.pairs").setup()
     require("mini.splitjoin").setup({ mappings = { toggle = "g<s-s>" } })
     require("mini.surround").setup()
     require("mini.bracketed").setup({
@@ -444,6 +461,7 @@ do -- plugins
 
       require("mini.pick").setup({
         mappings = {
+          choose = "<C-y>",
           mark_all = "<M-a>",
           caret_start = {
             char = "<Home>",
@@ -844,13 +862,25 @@ do -- snippets & completions
 
   vim.pack.add({ { src = gh("saghen/blink.cmp"), version = vim.version.range("1.*") } })
   require("blink.cmp").setup({
-    keymap = { preset = "default" },
+    keymap = {
+      preset = "default",
+      ["<C-y>"] = {
+        function(cmp)
+          return cmp.select_and_accept({ force = true })
+        end,
+        "fallback",
+      },
+    },
     appearance = { nerd_font_variant = "mono" },
-    completion = { documentation = { auto_show = false, auto_show_delay_ms = 500 } },
+    completion = {
+      menu = { auto_show = false },
+      documentation = { auto_show = false },
+      accept = { auto_brackets = { enabled = false } },
+    },
     sources = { default = { "lsp", "buffer", "snippets", "path" } },
     snippets = { preset = "luasnip" },
     fuzzy = { implementation = "prefer_rust_with_warning" },
-    signature = { enabled = true },
+    signature = { enabled = true, trigger = { enabled = false } },
   })
 end
 
@@ -968,10 +998,6 @@ do -- treesitter
           return
         end
         vim.treesitter.start(buf, language)
-        local has_indent_query = vim.treesitter.query.get(language, "indents") ~= nil
-        if has_indent_query then
-          vim.bo.indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
-        end
       end
 
       if vim.tbl_contains(installed_parsers, language) then
