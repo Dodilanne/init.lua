@@ -184,6 +184,19 @@ end
 
 do -- plugins
   vim.pack.add({ gh("christoomey/vim-tmux-navigator") })
+  if vim.env.REX_SESSION and not vim.env.TMUX then
+    vim.g.tmux_navigator_no_mappings = 1
+    for key, direction in pairs({ h = "left", j = "down", k = "up", l = "right" }) do
+      vim.keymap.set("n", "<C-" .. key .. ">", function()
+        local window = vim.api.nvim_get_current_win()
+        vim.cmd.wincmd(key)
+        if vim.api.nvim_get_current_win() ~= window then
+          return
+        end
+        vim.system({ "rex", "api", "call", "-s", vim.env.REX_SESSION, "session.focus_direction", vim.json.encode({ direction = direction }) })
+      end)
+    end
+  end
 
   vim.pack.add({ gh("tpope/vim-abolish") })
 
