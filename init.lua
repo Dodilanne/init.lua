@@ -47,6 +47,17 @@ do -- foundation
   vim.opt.shiftwidth = 4
   vim.opt.expandtab = true
 
+  vim.keymap.set("x", "#", function()
+    local lines = vim.fn.getregion(vim.fn.getpos("v"), vim.fn.getpos("."), { type = vim.fn.mode() })
+    for i, l in ipairs(lines) do
+      lines[i] = vim.fn.escape(l, [[\/.*$^~[]])
+    end
+    local pat = table.concat(lines, [[\n]]):gsub("%s+", [[\s*]])
+    vim.fn.setreg("/", pat)
+    vim.o.hlsearch = true
+    vim.api.nvim_feedkeys(vim.keycode("<Esc>") .. "n", "n", false)
+  end)
+
   vim.keymap.set("n", "<leader>P", function()
     local path = vim.fn.expand("%")
     vim.fn.setreg("+", path)
@@ -99,9 +110,22 @@ do -- foundation
   vim.diagnostic.config({
     update_in_insert = false,
     severity_sort = true,
-    float = { border = "rounded", source = "if_many" },
-    underline = { severity = { min = vim.diagnostic.severity.WARN } },
-    virtual_text = true,
+    float = { border = "single", source = true },
+    underline = true,
+    virtual_text = false,
+  })
+  local grp = vim.api.nvim_create_augroup("DiagnosticInsertToggle", { clear = true })
+  vim.api.nvim_create_autocmd("InsertEnter", {
+    group = grp,
+    callback = function()
+      vim.diagnostic.hide()
+    end,
+  })
+  vim.api.nvim_create_autocmd("InsertLeave", {
+    group = grp,
+    callback = function()
+      vim.diagnostic.show()
+    end,
   })
 
   vim.api.nvim_create_autocmd("FileType", {
@@ -355,6 +379,12 @@ do -- plugins
     vim.keymap.set("n", "<leader>bi", "<cmd>DapStepInto<cr>", { desc = "Step into" })
     vim.keymap.set("n", "<leader>bo", "<cmd>DapStepOver<cr>", { desc = "Step over" })
     vim.keymap.set("n", "<leader>be", "<cmd>DapStepOut<cr>", { desc = "Step out" })
+    vim.keymap.set("n", "<leader>bh", function()
+      require("dap.ui.widgets").hover()
+    end, { desc = "Hover" })
+    vim.keymap.set("n", "<leader>bu", function()
+      require("dapui").toggle()
+    end, { desc = "UI" })
 
     require("dapui").setup()
   end
@@ -411,6 +441,7 @@ do -- plugins
     require("mini.surround").setup()
     require("mini.bracketed").setup({
       comment = { suffix = "" },
+      diagnostic = { options = { float = false } },
     })
     require("mini.icons").setup()
     require("mini.jump").setup()
@@ -474,7 +505,6 @@ do -- plugins
 
       require("mini.pick").setup({
         mappings = {
-          choose = "<C-y>",
           mark_all = "<M-a>",
           caret_start = {
             char = "<Home>",
@@ -762,7 +792,7 @@ do -- lsp
       map("<leader>x", vim.lsp.buf.format, "x", "LSP range format")
 
       if client:supports_method("textDocument/inlayHint", event.buf) then
-        map("<leader>th", function()
+        map("<leader>ti", function()
           vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled({ bufnr = event.buf }))
         end, "n", "Toggle inlay hints")
       end
