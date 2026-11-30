@@ -24,6 +24,7 @@ do -- foundation
   vim.o.cursorline = true
   vim.o.scrolloff = 4
   vim.o.confirm = true
+  vim.o.winborder = "single"
   vim.o.shell = "env NVIM_SHELL_ALIASES=1 zsh"
   vim.o.shellpipe = "2>&1| tee"
   vim.o.shellredir = ">%s 2>&1"
@@ -444,7 +445,7 @@ do -- plugins
       diagnostic = { options = { float = false } },
     })
     require("mini.icons").setup()
-    require("mini.jump").setup()
+    require("mini.misc").setup()
     require("mini.clue").setup({
       triggers = {
         { mode = "n", keys = "g" },
@@ -636,6 +637,7 @@ do -- plugins
       { src = gh("sindrets/diffview.nvim") },
       { src = gh("nvim-tree/nvim-web-devicons") },
     })
+    require("diffview").setup({ file_panel = { win_config = { width = 50 } } })
     vim.keymap.set("n", "<leader>gd", "<cmd>DiffviewOpen<cr>", { desc = "Diffview open" })
   end
 
@@ -808,12 +810,16 @@ do -- lsp
   })
 
   local servers = {
-    ts_ls = {
-      on_init = function(client)
-        client.server_capabilities.documentFormattingProvider = false
-        client.server_capabilities.documentRangeFormattingProvider = false
-      end,
+    tsc = {
+      -- filetypes = { "typescript" },
     },
+    -- ts_ls = {
+    --   filetypes = {},
+    --   on_init = function(client)
+    --     client.server_capabilities.documentFormattingProvider = false
+    --     client.server_capabilities.documentRangeFormattingProvider = false
+    --   end,
+    -- },
     biome = {
       on_init = function(client)
         client.server_capabilities.documentFormattingProvider = true
